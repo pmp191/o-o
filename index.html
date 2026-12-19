@@ -3552,15 +3552,22 @@ button { cursor: pointer; }
               <p class="field-error" id="intro-error" role="alert"></p>
             </div>
 
+            <div class="field" id="field-email">
+              <label class="field-label" for="applicant-email">你的邮箱 <span class="req" aria-hidden="true">*</span></label>
+              <input class="input" id="applicant-email" name="email" type="email" inputmode="email" maxlength="254" autocomplete="email" spellcheck="false" placeholder="比如：you@qq.com" aria-required="true" aria-describedby="email-hint email-error">
+              <p class="field-hint" id="email-hint">用来接收审核结果与密钥，不会公开展示。</p>
+              <p class="field-error" id="email-error" role="alert"></p>
+            </div>
+
             <div class="field" id="field-agreement">
               <label class="agreement-label">
                 <input type="checkbox" id="agreement" name="agreement" aria-describedby="agreement-error">
-                <span>我读过并接受《老被炸公约》：不压力队友、不恶意毁坏他人建筑、炸了主动帮忙重建。</span>
+                <span>我读过并接受《老被炸公约》：不压力队友、不恶意毁坏他人建筑、炸了主动帮忙重建。我同意管理员审核通过后，把密钥发送到我填写的邮箱。</span>
               </label>
               <p class="field-error" id="agreement-error" role="alert"></p>
             </div>
 
-            <p class="form-note"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg><span id="form-note-text">提交后会通过第三方表单服务 FormSubmit 把申请发送到公会邮箱 3196874132@qq.com，并在本机保留一张回执。</span></p>
+            <p class="form-note"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg><span id="form-note-text">提交后会通过第三方表单服务 FormSubmit 把申请发送到公会邮箱 3196874132@qq.com，并在本机保留一张回执。审核通过后，密钥会发送到你填写的邮箱。</span></p>
             <button class="btn btn-primary btn-lg submit-btn" type="submit">把申请放进末影箱 <svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
             <div class="form-foot">
               <span>提交即代表你愿意一起好好玩。</span>
@@ -3577,11 +3584,13 @@ button { cursor: pointer; }
             <div class="receipt">
               <div class="receipt-row"><span>回执编号</span><strong class="receipt-id" id="receipt-id"></strong></div>
               <div class="receipt-row"><span>申请人</span><strong id="receipt-name"></strong></div>
+              <div class="receipt-row"><span>联系邮箱</span><strong id="receipt-email"></strong></div>
               <div class="receipt-row"><span>常驻版本</span><strong id="receipt-edition"></strong></div>
               <div class="receipt-row"><span>自报主场</span><strong id="receipt-styles"></strong></div>
               <div class="receipt-row"><span>提交时间</span><strong id="receipt-time"></strong></div>
             </div>
             <p class="success-note" id="success-note">回执只保存在当前浏览器，不会跨设备同步。</p>
+            <p class="success-note" id="success-key-note">管理员审核通过后，密钥会发送到你填写的邮箱 <strong id="success-key-email"></strong>。</p>
             <div class="success-actions">
               <button class="btn btn-primary" id="success-copy" type="button"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg> 复制申请卡</button>
               <button class="btn btn-outline" id="success-resend" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg> 重新发送到邮箱</button>
@@ -4424,6 +4433,7 @@ button { cursor: pointer; }
 
     const idInput = $("#mc-id");
     const introInput = $("#intro");
+    const emailInput = $("#applicant-email");
     const agreementInput = $("#agreement");
     const playstyleInputs = $$('input[name="playstyle"]', form);
     const editionInputs = $$('input[name="edition"]', form);
@@ -4435,11 +4445,13 @@ button { cursor: pointer; }
     const deliveryNote = $("#success-delivery");
     const resendButton = $("#success-resend");
     const mailtoLink = $("#success-mailto");
+    const receiptEmail = $("#receipt-email");
+    const successKeyEmail = $("#success-key-email");
     const formNoteText = $("#form-note-text");
     const isLocalFile = window.location.protocol === "file:";
 
     if (isLocalFile && formNoteText) {
-      formNoteText.textContent = "提交后会打开你的邮件客户端，自动填好收件人 3196874132@qq.com、主题和申请内容，请在邮件里确认发送。没有可用邮件客户端时，可复制申请卡手动发送。";
+      formNoteText.textContent = "提交后会打开你的邮件客户端，自动填好收件人 3196874132@qq.com、主题和申请内容，请在邮件里确认发送。没有可用邮件客户端时，可复制申请卡手动发送。审核通过后，密钥会发送到你填写的邮箱。";
     }
 
     const state = { lastApplication: null, currentRecords: [], sendSequence: 0 };
@@ -4483,6 +4495,7 @@ button { cursor: pointer; }
       "mc-id": { wrap: $("#field-mc-id"), error: $("#mc-id-error"), input: idInput },
       playstyle: { wrap: $("#field-playstyle"), error: $("#playstyle-error"), input: null },
       intro: { wrap: $("#field-intro"), error: $("#intro-error"), input: introInput },
+      email: { wrap: $("#field-email"), error: $("#email-error"), input: emailInput },
       agreement: { wrap: $("#field-agreement"), error: $("#agreement-error"), input: agreementInput }
     };
 
@@ -4519,6 +4532,13 @@ button { cursor: pointer; }
         if (length > 140) return "最多 140 个字，挑重点说就好。";
         return "";
       }
+      if (name === "email") {
+        const value = emailInput.value.trim();
+        if (!value) return "请填写你的邮箱，用来接收审核结果与密钥。";
+        if (value.length > 254) return "邮箱地址最多 254 个字符。";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return "邮箱格式看起来不对，请检查一下，比如 name@qq.com。";
+        return "";
+      }
       if (name === "agreement") {
         return agreementInput.checked ? "" : "需要先同意《老被炸公约》才能提交。";
       }
@@ -4535,6 +4555,7 @@ button { cursor: pointer; }
       let target = null;
       if (name === "mc-id") target = idInput;
       else if (name === "intro") target = introInput;
+      else if (name === "email") target = emailInput;
       else if (name === "agreement") target = agreementInput;
       else if (name === "playstyle") target = playstyleInputs[0];
       if (!target) return;
@@ -4569,6 +4590,7 @@ button { cursor: pointer; }
         "【老被炸 · 入伙申请卡】",
         `回执编号：${app.receipt}`,
         `游戏 ID：${app.mcId}`,
+        `联系邮箱：${app.email || "未填写"}`,
         `常驻版本：${app.edition}`,
         `自报主场：${app.playstyles.join("、")}`,
         `自我介绍：${app.intro}`,
@@ -4642,6 +4664,8 @@ button { cursor: pointer; }
             _subject: `老被炸入伙申请 · ${app.mcId} · ${app.receipt}`,
             _template: "table",
             _captcha: "false",
+            _replyto: app.email,
+            email: app.email,
             回执编号: app.receipt,
             游戏ID: app.mcId,
             常驻版本: app.edition,
@@ -4690,6 +4714,8 @@ button { cursor: pointer; }
     const showSuccess = (app, date, savedLocally) => {
       $("#receipt-id").textContent = app.receipt;
       $("#receipt-name").textContent = app.mcId;
+      if (receiptEmail) receiptEmail.textContent = app.email;
+      if (successKeyEmail) successKeyEmail.textContent = app.email;
       $("#receipt-edition").textContent = app.edition;
       $("#receipt-styles").textContent = app.playstyles.join(" / ");
       $("#receipt-time").textContent = formatTime(date);
@@ -4708,7 +4734,7 @@ button { cursor: pointer; }
 
     const resetForm = () => {
       form.reset();
-      ["mc-id", "playstyle", "intro", "agreement"].forEach((name) => applyError(name, ""));
+      ["mc-id", "playstyle", "intro", "email", "agreement"].forEach((name) => applyError(name, ""));
       updateCounter();
       state.sendSequence += 1;
       state.lastApplication = null;
@@ -4760,10 +4786,13 @@ button { cursor: pointer; }
     agreementInput.addEventListener("change", () => {
       if (fields.agreement.wrap.classList.contains("has-error")) validateField("agreement");
     });
+    emailInput.addEventListener("input", () => {
+      if (fields.email.wrap.classList.contains("has-error")) validateField("email");
+    });
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      const order = ["mc-id", "playstyle", "intro", "agreement"];
+      const order = ["mc-id", "playstyle", "intro", "email", "agreement"];
       let firstInvalid = null;
       order.forEach((name) => {
         const valid = validateField(name);
@@ -4781,6 +4810,7 @@ button { cursor: pointer; }
         edition: getEdition(),
         playstyles: getPlaystyles(),
         intro: introInput.value.trim(),
+        email: emailInput.value.trim(),
         createdAt: date.toISOString()
       };
       const records = readApplications();
