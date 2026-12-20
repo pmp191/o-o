@@ -2955,15 +2955,15 @@ button { cursor: pointer; }
 .cursor-particles { position: fixed; inset: 0; z-index: 2800; overflow: hidden; pointer-events: none; contain: strict; }
 .cursor-particle { position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); opacity: 0; transform: translate(-50%, -50%); animation-duration: var(--duration); animation-timing-function: cubic-bezier(.16, .84, .32, 1); animation-fill-mode: forwards; will-change: transform, opacity, filter; }
 .cursor-particle--star {
-  background: #fff;
+  background: radial-gradient(circle at 48% 48%, #fff 0 12%, var(--tone) 56%, var(--tone) 100%);
   clip-path: polygon(50% 0%, 58% 38%, 100% 50%, 58% 62%, 50% 100%, 42% 62%, 0% 50%, 42% 38%);
-  filter: drop-shadow(0 0 2px rgba(255, 255, 255, .98)) drop-shadow(0 0 5px rgba(202, 228, 255, .92)) drop-shadow(0 0 11px rgba(130, 172, 255, .64));
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, .98)) drop-shadow(0 0 6px color-mix(in srgb, var(--tone) 82%, transparent)) drop-shadow(0 0 12px color-mix(in srgb, var(--tone) 58%, transparent));
   animation-name: cursor-star-glimmer;
 }
 .cursor-particle--dust {
-  background: radial-gradient(circle at 45% 42%, #fff 0 25%, rgba(240, 248, 255, .94) 39%, rgba(201, 224, 255, .34) 64%, transparent 74%);
+  background: radial-gradient(circle at 45% 42%, #fff 0 18%, var(--tone) 36%, color-mix(in srgb, var(--tone) 36%, transparent) 63%, transparent 74%);
   border-radius: 50%;
-  box-shadow: 0 0 7px 1px rgba(211, 232, 255, .62);
+  box-shadow: 0 0 7px 1px color-mix(in srgb, var(--tone) 58%, transparent);
   animation-name: cursor-dust-float;
 }
 @keyframes cursor-star-glimmer {
@@ -2978,9 +2978,13 @@ button { cursor: pointer; }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.24); }
 }
 html[data-theme="light"] .cursor-particle--star {
-  filter: drop-shadow(0 1px 1px rgba(13, 32, 45, .28)) drop-shadow(0 0 4px rgba(255, 255, 255, .95)) drop-shadow(0 0 10px rgba(75, 116, 170, .35));
+  background: radial-gradient(circle at 48% 48%, #fff 0 12%, color-mix(in srgb, var(--tone) 66%, #1f4452) 56%, color-mix(in srgb, var(--tone) 66%, #1f4452) 100%);
+  filter: drop-shadow(0 1px 1px rgba(13, 32, 45, .3)) drop-shadow(0 0 5px color-mix(in srgb, var(--tone) 72%, transparent)) drop-shadow(0 0 10px rgba(75, 116, 170, .26));
 }
-html[data-theme="light"] .cursor-particle--dust { box-shadow: 0 1px 3px rgba(13, 32, 45, .22), 0 0 6px rgba(255, 255, 255, .78); }
+html[data-theme="light"] .cursor-particle--dust {
+  background: radial-gradient(circle at 45% 42%, #fff 0 18%, color-mix(in srgb, var(--tone) 66%, #1f4452) 36%, color-mix(in srgb, var(--tone) 36%, transparent) 63%, transparent 74%);
+  box-shadow: 0 1px 3px rgba(13, 32, 45, .24), 0 0 6px color-mix(in srgb, var(--tone) 66%, transparent);
+}
 @media (prefers-reduced-motion: reduce), (hover: none), (pointer: coarse) {
   .cursor-particles { display: none; }
 }
@@ -5633,6 +5637,8 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
     const layer = $("#cursor-particles");
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (!layer || motionQuery.matches || typeof window.PointerEvent !== "function") return;
+    const tones = ["#FFFFFF", "#86E5FF", "#FF8FC7", "#FFD05C", "#BB9CFF", "#8AF0B2", "#FFA77A"];
+    let toneCursor = Math.floor(Math.random() * tones.length);
     let lastPoint = null;
     let lastEmit = 0;
 
@@ -5643,6 +5649,8 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
       const angle = Math.random() * Math.PI * 2;
       const distance = isStar ? 13 + Math.random() * 27 : 5 + Math.random() * 14;
       const sizes = isStar ? [10, 11, 12, 14, 16, 22] : [3, 4, 5, 6];
+      particle.style.setProperty("--tone", tones[toneCursor % tones.length]);
+      toneCursor += 1;
       particle.style.setProperty("--x", `${x.toFixed(1)}px`);
       particle.style.setProperty("--y", `${y.toFixed(1)}px`);
       particle.style.setProperty("--dx", `${(Math.cos(angle) * distance).toFixed(1)}px`);
