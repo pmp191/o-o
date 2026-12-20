@@ -1971,6 +1971,11 @@ button { cursor: pointer; }
   line-height: 1.65;
 }
 .footer-bottom p { margin: 0; }
+.footer-bottom-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.footer-admin { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; color: var(--paper); background: rgba(244, 239, 217, .08); border: 2px solid rgba(244, 239, 217, .42); border-radius: 6px; box-shadow: 3px 3px 0 rgba(0, 0, 0, .35); font-size: .72rem; font-weight: 800; line-height: 1.2; text-decoration: none; white-space: nowrap; transition: transform .15s ease, box-shadow .15s ease, background .15s ease; }
+.footer-admin:hover { color: var(--sun); background: rgba(244, 239, 217, .13); border-color: var(--sun); transform: translateY(-2px); box-shadow: 3px 5px 0 rgba(0, 0, 0, .35); }
+.footer-admin:active { transform: translateY(2px); box-shadow: 3px 1px 0 rgba(0, 0, 0, .35); }
+.footer-admin .icon { width: 14px; height: 14px; }
 .footer-top { display: inline-flex; align-items: center; gap: 6px; color: var(--paper); border-bottom: 2px solid transparent; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .footer-top:hover { color: var(--sun); border-bottom-color: var(--sun); }
 .footer-top .icon { width: 15px; height: 15px; }
@@ -3661,7 +3666,10 @@ button { cursor: pointer; }
       </div>
       <div class="footer-bottom">
         <p>© <span data-year>2026</span> 老被炸 · MC 生存公会。</p>
-        <a class="footer-top" href="#top">回到顶部 <svg class="icon" aria-hidden="true"><use href="#i-arrow-up"></use></svg></a>
+        <div class="footer-bottom-actions">
+          <a class="footer-admin" href="https://laobeizha-mc.pages.dev/admin" aria-label="老被炸管理后台（管理员登录）"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg> 管理后台</a>
+          <a class="footer-top" href="#top">回到顶部 <svg class="icon" aria-hidden="true"><use href="#i-arrow-up"></use></svg></a>
+        </div>
       </div>
     </div>
     <div class="footer-watermark" aria-hidden="true">老被炸</div>
