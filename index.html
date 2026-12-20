@@ -2962,7 +2962,7 @@ button { cursor: pointer; }
   pointer-events: none;
   filter: blur(2px);
   transform: translate3d(-140px, -140px, 0) translate(-50%, -50%);
-  transition: opacity .28s ease, transform .16s cubic-bezier(.22, .75, .2, 1);
+  transition: opacity .1s ease-out;
   will-change: transform, opacity;
 }
 .cursor-aura.is-visible { opacity: 1; }
@@ -2997,15 +2997,15 @@ button { cursor: pointer; }
   animation-name: cursor-dust-float;
 }
 @keyframes cursor-star-glimmer {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(var(--rot)); }
-  20% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(var(--rot)); }
-  54% { opacity: .82; transform: translate(-50%, -50%) scale(.88) rotate(var(--rot-end, var(--rot))); }
+  0% { opacity: .96; transform: translate(-50%, -50%) scale(.58) rotate(var(--rot)); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.02) rotate(var(--rot)); }
+  50% { opacity: .8; transform: translate(-50%, -50%) scale(.9) rotate(var(--rot-end, var(--rot))); }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.2) rotate(var(--rot-end, var(--rot))); }
 }
 @keyframes cursor-dust-float {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(.35); }
-  24% { opacity: .9; transform: translate(-50%, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.24); }
+  0% { opacity: .92; transform: translate(-50%, -50%) scale(.7); }
+  18% { opacity: .96; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.18); }
 }
 html[data-theme="light"] .cursor-particle--star {
   background: radial-gradient(circle at 50% 50%, #fff 0 10%, color-mix(in srgb, var(--tone) 62%, #2a5362) 34%, transparent 72%);
@@ -5683,7 +5683,8 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
     const tones = ["#FFFFFF", "#86E5FF", "#FF8FC7", "#FFD05C", "#BB9CFF", "#8AF0B2", "#FFA77A"];
     let toneCursor = Math.floor(Math.random() * tones.length);
     let lastPoint = null;
-    let lastEmit = 0;
+    let pendingPoint = null;
+    let rafId = 0;
 
     const showAura = (point) => {
       if (!aura) return;
@@ -5713,47 +5714,62 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
       particle.style.setProperty("--size", `${sizes[Math.floor(Math.random() * sizes.length)]}px`);
       particle.style.setProperty("--rot", `${spin}deg`);
       particle.style.setProperty("--rot-end", `${spin + Math.round((Math.random() * 2 - 1) * 18)}deg`);
-      particle.style.setProperty("--duration", `${Math.round(isStar ? 700 + Math.random() * 380 : 540 + Math.random() * 360)}ms`);
+      particle.style.setProperty("--duration", `${Math.round(isStar ? 500 + Math.random() * 300 : 400 + Math.random() * 260)}ms`);
       particle.addEventListener("animationend", () => particle.remove(), { once: true });
       layer.appendChild(particle);
     };
 
-    const onMove = (event) => {
-      if (motionQuery.matches || event.pointerType === "touch") return;
-      const now = performance.now();
-      const point = { x: event.clientX, y: event.clientY };
-      showAura(point);
+    const emitTrail = (point) => {
       if (lastPoint === null) {
         lastPoint = point;
-        lastEmit = now;
         spawn(point.x, point.y, "star");
         if (Math.random() < .55) spawn(point.x + (Math.random() * 12 - 6), point.y + (Math.random() * 12 - 6), "dust");
         return;
       }
-      if (now - lastEmit < 45) return;
       const dx = point.x - lastPoint.x;
       const dy = point.y - lastPoint.y;
       const distance = Math.hypot(dx, dy);
-      if (distance < 2) return;
-      const steps = Math.min(4, Math.max(1, Math.ceil(distance / 42)));
+      if (distance < 1.5) return;
+      const steps = Math.min(4, Math.max(1, Math.ceil(distance / 34)));
       for (let i = 1; i <= steps; i += 1) {
         const t = i / steps;
         const x = lastPoint.x + dx * t;
         const y = lastPoint.y + dy * t;
         spawn(x, y, "star");
-        if (Math.random() < .42) spawn(x + (Math.random() * 14 - 7), y + (Math.random() * 14 - 7), "dust");
+        if (Math.random() < .38) spawn(x + (Math.random() * 14 - 7), y + (Math.random() * 14 - 7), "dust");
       }
       lastPoint = point;
-      lastEmit = now;
+    };
+
+    const flushTrail = () => {
+      rafId = 0;
+      const point = pendingPoint;
+      pendingPoint = null;
+      if (point) emitTrail(point);
+    };
+
+    const onMove = (event) => {
+      if (motionQuery.matches || event.pointerType === "touch") return;
+      const point = { x: event.clientX, y: event.clientY };
+      showAura(point);
+      pendingPoint = point;
+      if (!rafId) rafId = requestAnimationFrame(flushTrail);
+    };
+
+    const resetTrail = () => {
+      lastPoint = null;
+      pendingPoint = null;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      hideAura();
     };
 
     window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("blur", () => { lastPoint = null; hideAura(); });
+    window.addEventListener("blur", resetTrail);
     window.addEventListener("pointerout", (event) => {
-      if (!event.relatedTarget) {
-        lastPoint = null;
-        hideAura();
-      }
+      if (!event.relatedTarget) resetTrail();
     });
   }
 
