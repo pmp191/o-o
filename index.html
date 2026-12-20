@@ -2922,6 +2922,18 @@ button { cursor: pointer; }
 .status-form-row .btn { flex: 0 0 auto; }
 .status-check .field-hint { min-height: 1.6em; margin-top: 10px; }
 
+/* Cursor particle trail */
+.cursor-particles { position: fixed; inset: 0; z-index: 2800; overflow: hidden; pointer-events: none; contain: strict; }
+.cursor-particle { position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); background: var(--tone); border: 1px solid rgba(10, 17, 13, .28); border-radius: 1px; box-shadow: 1px 1px 0 rgba(10, 17, 13, .28); opacity: .95; transform: translate(-50%, -50%); animation: cursor-particle-pop var(--duration) cubic-bezier(.16, .86, .37, 1) forwards; will-change: transform, opacity; }
+@keyframes cursor-particle-pop {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  70% { opacity: .85; }
+  to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.25) rotate(var(--rot)); }
+}
+@media (prefers-reduced-motion: reduce), (hover: none), (pointer: coarse) {
+  .cursor-particles { display: none; }
+}
+
 </style>
 </head>
 <body id="top">
@@ -3675,6 +3687,8 @@ button { cursor: pointer; }
     </div>
     <div class="footer-watermark" aria-hidden="true">老被榨</div>
   </footer>
+
+  <div class="cursor-particles" id="cursor-particles" aria-hidden="true"></div>
 
   <!-- ============================== DIALOGS ============================== -->
   <dialog class="modal records-dialog" id="records-dialog" aria-labelledby="records-dialog-title">
@@ -4974,6 +4988,69 @@ button { cursor: pointer; }
   }
 
   /* ------------------------------------------------------------------------
+     Cursor particle trail
+     ------------------------------------------------------------------------ */
+
+  function initCursorParticles() {
+    const layer = $("#cursor-particles");
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (!layer || motionQuery.matches || typeof window.PointerEvent !== "function") return;
+    const tones = ["#FFD046", "#F26A3D", "#8BC653", "#5BB8FF"];
+    let lastPoint = null;
+    let lastEmit = 0;
+
+    const spawn = (x, y) => {
+      const particle = document.createElement("i");
+      particle.className = "cursor-particle";
+      const angle = Math.random() * Math.PI * 2;
+      const distance = 10 + Math.random() * 28;
+      particle.style.setProperty("--x", `${Math.round(x)}px`);
+      particle.style.setProperty("--y", `${Math.round(y)}px`);
+      particle.style.setProperty("--dx", `${(Math.cos(angle) * distance).toFixed(1)}px`);
+      particle.style.setProperty("--dy", `${(Math.sin(angle) * distance - 7).toFixed(1)}px`);
+      particle.style.setProperty("--size", `${[5, 6, 7, 9][Math.floor(Math.random() * 4)]}px`);
+      particle.style.setProperty("--rot", `${Math.round((Math.random() * 2 - 1) * 200)}deg`);
+      particle.style.setProperty("--duration", `${Math.round(540 + Math.random() * 420)}ms`);
+      particle.style.setProperty("--tone", tones[Math.floor(Math.random() * tones.length)]);
+      particle.addEventListener("animationend", () => particle.remove(), { once: true });
+      layer.appendChild(particle);
+    };
+
+    const onMove = (event) => {
+      if (motionQuery.matches || event.pointerType === "touch") return;
+      const now = performance.now();
+      const point = { x: event.clientX, y: event.clientY };
+      if (lastPoint === null) {
+        lastPoint = point;
+        lastEmit = now;
+        spawn(point.x, point.y);
+        return;
+      }
+      if (now - lastEmit < 45) return;
+      const dx = point.x - lastPoint.x;
+      const dy = point.y - lastPoint.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 2) return;
+      const steps = Math.min(5, Math.max(1, Math.ceil(distance / 32)));
+      for (let i = 1; i <= steps; i += 1) {
+        const t = i / steps;
+        const x = lastPoint.x + dx * t;
+        const y = lastPoint.y + dy * t;
+        spawn(x, y);
+        if (Math.random() < 0.35) spawn(x + (Math.random() * 8 - 4), y + (Math.random() * 8 - 4));
+      }
+      lastPoint = point;
+      lastEmit = now;
+    };
+
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("blur", () => { lastPoint = null; });
+    window.addEventListener("pointerout", (event) => {
+      if (!event.relatedTarget) lastPoint = null;
+    });
+  }
+
+  /* ------------------------------------------------------------------------
      Boot
      ------------------------------------------------------------------------ */
 
@@ -4988,6 +5065,7 @@ button { cursor: pointer; }
   initMembers();
   initJoin();
   initYear();
+  initCursorParticles();
 })();
 
   </script>
