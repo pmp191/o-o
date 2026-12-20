@@ -2998,14 +2998,16 @@ button { cursor: pointer; }
 }
 @keyframes cursor-star-glimmer {
   0% { opacity: .96; transform: translate(-50%, -50%) scale(.58) rotate(var(--rot)); }
-  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.02) rotate(var(--rot)); }
-  50% { opacity: .8; transform: translate(-50%, -50%) scale(.9) rotate(var(--rot-end, var(--rot))); }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.2) rotate(var(--rot-end, var(--rot))); }
+  18% { opacity: 1; transform: translate(-50%, -50%) translate(var(--p25x), var(--p25y)) scale(1.02) rotate(var(--rot)); }
+  52% { opacity: .8; transform: translate(-50%, -50%) translate(var(--mx), var(--my)) scale(.9) rotate(var(--rot-end, var(--rot))); }
+  76% { opacity: .48; transform: translate(-50%, -50%) translate(var(--p75x), var(--p75y)) scale(.72) rotate(var(--rot-end, var(--rot))); }
+  100% { opacity: 0; transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(.2) rotate(var(--rot-end, var(--rot))); }
 }
 @keyframes cursor-dust-float {
   0% { opacity: .92; transform: translate(-50%, -50%) scale(.7); }
-  18% { opacity: .96; transform: translate(-50%, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.18); }
+  22% { opacity: .95; transform: translate(-50%, -50%) translate(var(--p25x), var(--p25y)) scale(1); }
+  58% { opacity: .64; transform: translate(-50%, -50%) translate(var(--mx), var(--my)) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(1.18); }
 }
 html[data-theme="light"] .cursor-particle--star {
   background: radial-gradient(circle at 50% 50%, #fff 0 10%, color-mix(in srgb, var(--tone) 62%, #2a5362) 34%, transparent 72%);
@@ -5705,12 +5707,28 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
       const lift = isStar ? 11 + Math.random() * 18 : 9 + Math.random() * 16;
       const sizes = isStar ? [8, 9, 10, 12, 14, 18] : [2.5, 3, 3.5, 4, 5];
       const spin = Math.round((Math.random() * 2 - 1) * 16);
+      const dx = Math.cos(angle) * drift;
+      const dy = Math.sin(angle) * drift - lift;
+      const chord = Math.max(1, Math.hypot(dx, dy));
+      const bow = (isStar ? 3 + Math.random() * 9 : 1.5 + Math.random() * 4) * (Math.random() < .5 ? -1 : 1);
+      const controlX = dx * .5 - (dy / chord) * bow;
+      const controlY = dy * .5 + (dx / chord) * bow;
+      const at = (t) => ({ x: 2 * (1 - t) * t * controlX + t * t * dx, y: 2 * (1 - t) * t * controlY + t * t * dy });
+      const p25 = at(.25);
+      const p50 = at(.5);
+      const p75 = at(.75);
       particle.style.setProperty("--tone", tones[toneCursor % tones.length]);
       toneCursor += 1;
       particle.style.setProperty("--x", `${x.toFixed(1)}px`);
       particle.style.setProperty("--y", `${y.toFixed(1)}px`);
-      particle.style.setProperty("--dx", `${(Math.cos(angle) * drift).toFixed(1)}px`);
-      particle.style.setProperty("--dy", `${(Math.sin(angle) * drift - lift).toFixed(1)}px`);
+      particle.style.setProperty("--dx", `${dx.toFixed(1)}px`);
+      particle.style.setProperty("--dy", `${dy.toFixed(1)}px`);
+      particle.style.setProperty("--p25x", `${p25.x.toFixed(1)}px`);
+      particle.style.setProperty("--p25y", `${p25.y.toFixed(1)}px`);
+      particle.style.setProperty("--mx", `${p50.x.toFixed(1)}px`);
+      particle.style.setProperty("--my", `${p50.y.toFixed(1)}px`);
+      particle.style.setProperty("--p75x", `${p75.x.toFixed(1)}px`);
+      particle.style.setProperty("--p75y", `${p75.y.toFixed(1)}px`);
       particle.style.setProperty("--size", `${sizes[Math.floor(Math.random() * sizes.length)]}px`);
       particle.style.setProperty("--rot", `${spin}deg`);
       particle.style.setProperty("--rot-end", `${spin + Math.round((Math.random() * 2 - 1) * 18)}deg`);
@@ -5730,11 +5748,15 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
       const dy = point.y - lastPoint.y;
       const distance = Math.hypot(dx, dy);
       if (distance < 1.5) return;
+      const bow = Math.min(16, 1.5 + distance * .28);
+      const controlX = lastPoint.x + dx * .5 - (dy / distance) * bow;
+      const controlY = lastPoint.y + dy * .5 + (dx / distance) * bow;
       const steps = Math.min(4, Math.max(1, Math.ceil(distance / 34)));
       for (let i = 1; i <= steps; i += 1) {
         const t = i / steps;
-        const x = lastPoint.x + dx * t;
-        const y = lastPoint.y + dy * t;
+        const inv = 1 - t;
+        const x = inv * inv * lastPoint.x + 2 * inv * t * controlX + t * t * point.x;
+        const y = inv * inv * lastPoint.y + 2 * inv * t * controlY + t * t * point.y;
         spawn(x, y, "star");
         if (Math.random() < .38) spawn(x + (Math.random() * 14 - 7), y + (Math.random() * 14 - 7), "dust");
       }
