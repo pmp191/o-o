@@ -2963,7 +2963,7 @@ button { cursor: pointer; }
   pointer-events: none;
   filter: blur(2px);
   transform: translate3d(-140px, -140px, 0) translate(-50%, -50%);
-  transition: opacity .1s ease-out;
+  transition: opacity .28s ease-out;
   will-change: transform, opacity;
 }
 .cursor-aura.is-visible { opacity: 1; }
@@ -5625,12 +5625,15 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
     const layer = $("#cursor-particles");
     const aura = $(".cursor-aura");
     const canvas = $("#cursor-orbit");
-    const ctx = canvas ? canvas.getContext("2d", { alpha: true, desynchronized: true }) : null;
+    const ctx = canvas ? canvas.getContext("2d", { alpha: true }) : null;
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (!layer || !aura || !ctx || motionQuery.matches || typeof window.PointerEvent !== "function") return;
 
-    const LIFE = 820;
-    const FADE = 300;
+    // 指针停下后整条光带立即开始缓出，约两秒才完全消散；刚出现时也缓入，
+    // 不再「亮一下就没了」。FADE 与 LIFE 相同，避免先僵住再突然消失。
+    const LIFE = 1900;
+    const FADE = 1900;
+    const RISE = 120;
     const strands = [
       { offset: -1, color: [126, 121, 255], light: [88, 82, 196], alpha: .34, width: .8 },
       { offset: -.66, color: [89, 148, 255], light: [42, 108, 204], alpha: .48, width: .9 },
@@ -5645,8 +5648,14 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
     let height = 0;
     let dpr = 1;
     let rafId = 0;
+    let gestureStartedAt = 0;
+    let detached = true;
 
     const rgba = (color, alpha) => `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
+    const ease = (value) => {
+      const t = Math.max(0, Math.min(1, value));
+      return t * t * (3 - 2 * t);
+    };
 
     const resizeCanvas = () => {
       width = window.innerWidth;
@@ -5684,9 +5693,10 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
 
     const drawSpark = (point, now) => {
       const remaining = LIFE - (now - point.t);
-      const fade = Math.max(0, Math.min(1, remaining / FADE));
-      if (fade <= 0) return;
-      const radius = Math.max(8, Math.min(18, width * .009));
+      if (remaining <= 0) return;
+      const fade = ease((now - gestureStartedAt) / RISE) * ease(remaining / FADE);
+      if (fade <= .002) return;
+      const radius = Math.max(7, Math.min(15, width * .008));
       ctx.save();
       ctx.globalAlpha = fade;
       const glow = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, radius);
@@ -5710,8 +5720,8 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
       if (n < 2) return;
 
       const last = points[n - 1];
-      const fade = Math.max(0, Math.min(1, (LIFE - (now - last.t)) / FADE));
-      if (fade <= 0) return;
+      const fade = ease((now - gestureStartedAt) / RISE) * ease((LIFE - (now - last.t)) / FADE);
+      if (fade <= .002) return;
 
       const samples = [];
       for (let i = 0; i < n; i += 1) {
@@ -5746,9 +5756,10 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
         if (Math.hypot(head.x - tail.x, head.y - tail.y) > 14) {
           stroke = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
           stroke.addColorStop(0, rgba(color, 0));
-          stroke.addColorStop(.16, rgba(color, .2));
-          stroke.addColorStop(.5, rgba(color, .68));
-          stroke.addColorStop(.84, rgba(color, .95));
+          stroke.addColorStop(.14, rgba(color, .12));
+          stroke.addColorStop(.38, rgba(color, .42));
+          stroke.addColorStop(.66, rgba(color, .76));
+          stroke.addColorStop(.88, rgba(color, .96));
           stroke.addColorStop(1, rgba(color, 1));
         }
 
@@ -5768,19 +5779,28 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
       rafId = 0;
       ctx.clearRect(0, 0, width, height);
       while (points.length && now - points[0].t > LIFE) points.shift();
-      if (points.length) drawTrail(now);
-      if (points.length) rafId = requestAnimationFrame(render);
+      if (!points.length) {
+        detached = true;
+        return;
+      }
+      drawTrail(now);
+      rafId = requestAnimationFrame(render);
     };
 
     const recordPoint = (x, y) => {
       const now = performance.now();
+      if (detached) {
+        points.length = 0;
+        gestureStartedAt = now;
+        detached = false;
+      }
       const last = points[points.length - 1];
       if (last && now - last.t < 12) {
         last.x = x;
         last.y = y;
       } else {
         points.push({ x, y, t: now });
-        if (points.length > 96) points.shift();
+        if (points.length > 240) points.shift();
       }
       if (!rafId) rafId = requestAnimationFrame(render);
     };
@@ -5792,22 +5812,21 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
       recordPoint(point.x, point.y);
     };
 
-    const resetTrail = () => {
-      points.length = 0;
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-      ctx.clearRect(0, 0, width, height);
+    const endPointer = () => {
       hideAura();
+      detached = true;
     };
 
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas, { passive: true });
     window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("blur", resetTrail);
+    window.addEventListener("blur", endPointer);
+    window.addEventListener("pointercancel", endPointer);
     window.addEventListener("pointerout", (event) => {
-      if (!event.relatedTarget) resetTrail();
+      if (event.relatedTarget) return;
+      const outside = event.clientX <= 0 || event.clientY <= 0
+        || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight;
+      if (outside) endPointer();
     });
   }
 
