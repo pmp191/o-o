@@ -5601,9 +5601,11 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
 
   /* ------------------------------------------------------------------------
      Pointer ink trail
-     Port of the desktop default "水墨拖尾" on yingzhou1110.top
-     (React Bits SleekLineCursor): twelve hair-thin spring chains chase the
-     pointer, overlap into ink threads, and fade away after the pointer rests.
+     Inspired by the desktop default "水墨拖尾" on yingzhou1110.top
+     (React Bits SleekLineCursor): fifteen hair-thin spring chains chase the
+     pointer, overlap into ink threads, and drift back together when it rests.
+     The springs are softer than the original, and the trails are given time
+     to settle naturally instead of being cut off while they are still moving.
      ------------------------------------------------------------------------ */
 
   function initInkCursor() {
@@ -5613,10 +5615,10 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (!ctx || !finePointer.matches || motionQuery.matches) return;
 
-    const IDLE_MS = 900;
+    const IDLE_MS = 2000;
     const FRAME_MS = 1000 / 60;
-    const TRAIL_COUNT = 12;
-    const NODE_COUNT = 36;
+    const TRAIL_COUNT = 15;
+    const NODE_COUNT = 42;
     const DPR = Math.min(
       window.devicePixelRatio || 1,
       1.5,
@@ -5669,14 +5671,14 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
     };
 
     const createChain = (tier) => ({
-      spring: tier + .1 * Math.random() - .02,
-      friction: .5 + .01 * Math.random() - .002,
+      spring: tier + .06 * Math.random() - .015,
+      friction: .54 + .035 * Math.random() - .00875,
       nodes: Array.from({ length: NODE_COUNT }, () => ({ x: target.x, y: target.y, vx: 0, vy: 0 }))
     });
 
     const createChains = () => {
       chains = Array.from({ length: TRAIL_COUNT }, (_, index) => (
-        createChain(.4 + index / TRAIL_COUNT * .025)
+        createChain(.32 + index / TRAIL_COUNT * .065)
       ));
     };
 
@@ -5692,14 +5694,14 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
           const anchor = nodes[i - 1];
           node.vx += (anchor.x - node.x) * tension;
           node.vy += (anchor.y - node.y) * tension;
-          node.vx += anchor.vx * .25;
-          node.vy += anchor.vy * .25;
+          node.vx += anchor.vx * .27;
+          node.vy += anchor.vy * .27;
         }
         node.vx *= chain.friction;
         node.vy *= chain.friction;
         node.x += node.vx;
         node.y += node.vy;
-        tension *= .98;
+        tension *= .9815;
       }
     };
 
