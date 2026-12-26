@@ -6136,6 +6136,9 @@ html[lang="en"] .section-kicker .kicker-name { display: none; }
     const FRAME_MS = 1000 / 60;
     const TRAIL_COUNT = 15;
     const NODE_COUNT = 42;
+    // Compress the rendered offsets around the pointer while leaving the soft
+    // spring physics untouched. 0.62 keeps the same motion, in a smaller area.
+    const TRAIL_SPREAD = .62;
     const DPR = Math.min(
       window.devicePixelRatio || 1,
       1.5,
@@ -6224,15 +6227,17 @@ html[lang="en"] .section-kicker .kicker-name { display: none; }
 
     const drawChain = (chain) => {
       const nodes = chain.nodes;
+      const drawX = (x) => target.x + (x - target.x) * TRAIL_SPREAD;
+      const drawY = (y) => target.y + (y - target.y) * TRAIL_SPREAD;
       ctx.beginPath();
-      ctx.moveTo(nodes[0].x, nodes[0].y);
+      ctx.moveTo(drawX(nodes[0].x), drawY(nodes[0].y));
       for (let i = 1; i < nodes.length - 2; i += 1) {
         const next = nodes[i + 1];
-        ctx.quadraticCurveTo(nodes[i].x, nodes[i].y, (nodes[i].x + next.x) * .5, (nodes[i].y + next.y) * .5);
+        ctx.quadraticCurveTo(drawX(nodes[i].x), drawY(nodes[i].y), (drawX(nodes[i].x) + drawX(next.x)) * .5, (drawY(nodes[i].y) + drawY(next.y)) * .5);
       }
       const tailControl = nodes[nodes.length - 2];
       const tail = nodes[nodes.length - 1];
-      ctx.quadraticCurveTo(tailControl.x, tailControl.y, tail.x, tail.y);
+      ctx.quadraticCurveTo(drawX(tailControl.x), drawY(tailControl.y), drawX(tail.x), drawY(tail.y));
       ctx.stroke();
     };
 
