@@ -5633,7 +5633,8 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
     // 旧轨迹会从尾部开始慢慢暗下去，而不是整片和新轨迹一样亮再突然消失。
     const LIFE = 2200;
     const RISE = 160;
-    const CHUNK = 4;
+    const CHUNK_MS = 90;
+    const HEAD_TAPER = 96;
     const strands = [
       { offset: -1, color: [126, 121, 255], light: [88, 82, 196], alpha: .34, width: .8 },
       { offset: -.66, color: [89, 148, 255], light: [42, 108, 204], alpha: .48, width: .9 },
@@ -5723,34 +5724,50 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
       if (rise <= .002) return;
 
       const samples = new Array(n);
-      for (let i = 0; i < n; i += 1) {
+      let distanceFromHead = 0;
+      for (let i = n - 1; i >= 0; i -= 1) {
         const point = points[i];
         const prev = points[Math.max(0, i - 1)];
         const next = points[Math.min(n - 1, i + 1)];
+        if (i < n - 1) {
+          const newer = points[i + 1];
+          distanceFromHead += Math.hypot(newer.x - point.x, newer.y - point.y);
+        }
         let tx = next.x - prev.x;
         let ty = next.y - prev.y;
         const length = Math.hypot(tx, ty) || 1;
         tx /= length;
         ty /= length;
-        const u = i / (n - 1);
         samples[i] = {
           x: point.x,
           y: point.y,
           tx,
           ty,
-          fan: Math.pow(Math.sin(Math.PI * u), .78),
+          // 扇面只按离笔头的弧长张开，不随数组里还剩多少点变化：
+          // 指针停下、旧点逐个过期时，七根线的几何形状不会抖动或回缩。
+          fan: Math.sin(Math.min(1, distanceFromHead / HEAD_TAPER) * Math.PI / 2),
           fade: ease(1 - (now - point.t) / LIFE)
         };
       }
 
-      // 按时间把轨迹分成很短的小段，每段内部的透明度沿自身方向从旧到新
-      // 连续过渡；相邻段在同一个采样点以相同透明度相接。这样亮度只取决于
-      // 这一小段有多旧，与轨迹绕了多少圈、头尾在屏幕上相隔多远无关。
+      // 按手势开始后的绝对时间分桶，每段内部透明度沿自身方向连续过渡；
+      // 相邻段在同一个采样点以相同透明度相接。分桶边界不随新点/过期点移动，
+      // 亮度只取决于这一小段有多旧，与它绕了多远、头尾相隔多远无关。
       let firstVisible = 0;
       while (firstVisible < n - 1 && samples[firstVisible].fade <= .012) firstVisible += 1;
       if (firstVisible >= n - 1) {
         drawSpark(points[n - 1], now);
         return;
+      }
+      const chunks = [];
+      let chunkStart = firstVisible;
+      while (chunkStart < n - 1) {
+        const bucket = Math.floor((points[chunkStart].t - gestureStartedAt) / CHUNK_MS);
+        let last = chunkStart;
+        while (last + 1 < n && Math.floor((points[last + 1].t - gestureStartedAt) / CHUNK_MS) === bucket) last += 1;
+        const chunkEnd = Math.min(n - 1, last + 1);
+        chunks.push([chunkStart, chunkEnd]);
+        chunkStart = chunkEnd;
       }
 
       const spread = Math.max(12, Math.min(22, width * .015));
@@ -5769,9 +5786,8 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
           const offset = sample.fan * spread * (.58 + strand.offset * .42);
           return { x: sample.x - sample.ty * offset, y: sample.y + sample.tx * offset };
         });
-        let start = firstVisible;
-        while (start < n - 1) {
-          const end = Math.min(n - 1, start + CHUNK);
+        for (const [start, end] of chunks) {
+          if (end <= start) continue;
           const a = q[start];
           const b = q[end];
           let stroke = rgba(color, samples[end].fade);
@@ -5788,7 +5804,6 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
           ctx.globalAlpha = rise * strand.alpha;
           ctx.lineWidth = strand.width;
           ctx.stroke();
-          start = end;
         }
       }
       ctx.restore();
