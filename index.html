@@ -2951,27 +2951,10 @@ button { cursor: pointer; }
 .status-form-row .btn { flex: 0 0 auto; }
 .status-check .field-hint { min-height: 1.6em; margin-top: 10px; }
 
-/* Cursor orbit trail */
-.cursor-particles { position: fixed; inset: 0; z-index: 2800; overflow: hidden; pointer-events: none; contain: strict; }
-.cursor-orbit { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
-.cursor-aura {
-  position: absolute; left: 0; top: 0;
-  width: 96px; height: 96px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, .16) 0%, rgba(168, 216, 255, .10) 25%, rgba(192, 166, 255, .055) 48%, transparent 70%);
-  opacity: 0;
-  pointer-events: none;
-  filter: blur(2px);
-  transform: translate3d(-140px, -140px, 0) translate(-50%, -50%);
-  transition: opacity .28s ease-out;
-  will-change: transform, opacity;
-}
-.cursor-aura.is-visible { opacity: 1; }
-html[data-theme="light"] .cursor-aura {
-  background: radial-gradient(circle, rgba(55, 89, 116, .12) 0%, rgba(88, 82, 172, .065) 30%, transparent 68%);
-}
+/* Pointer ink trail — twelve hair-thin spring chains, like yingzhou1110.top */
+.ink-trail { position: fixed; inset: 0; z-index: 2800; display: block; width: 100%; height: 100%; pointer-events: none; }
 @media (prefers-reduced-motion: reduce), (hover: none), (pointer: coarse) {
-  .cursor-particles { display: none; }
+  .ink-trail { display: none; }
 }
 
 /* ==========================================================================
@@ -2994,6 +2977,7 @@ html[data-theme] {
   --m-accent: #9bbdcd;
   --m-accent-bright: #cfe4ef;
   --m-teal: #7cb7b4;
+  --mist: #7daeba;
   --m-orbit: rgba(95, 111, 236, .24);
   --m-primary-bg: #e7ebee;
   --m-primary-text: #17191d;
@@ -3056,6 +3040,7 @@ html[data-theme="light"] {
   --m-accent: #3b6975;
   --m-accent-bright: #214e5a;
   --m-teal: #2c7075;
+  --mist: #4c8491;
   --m-orbit: rgba(59, 84, 165, .18);
   --m-primary-bg: #20343e;
   --m-primary-text: #f6f8fa;
@@ -4322,10 +4307,7 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
     <div class="footer-watermark" aria-hidden="true">老被榨</div>
   </footer>
 
-  <div class="cursor-particles" id="cursor-particles" aria-hidden="true">
-    <canvas class="cursor-orbit" id="cursor-orbit" aria-hidden="true"></canvas>
-    <span class="cursor-aura"></span>
-  </div>
+  <canvas class="ink-trail" id="ink-trail" aria-hidden="true"></canvas>
 
   <!-- ============================== DIALOGS ============================== -->
   <dialog class="modal records-dialog" id="records-dialog" aria-labelledby="records-dialog-title">
@@ -5618,250 +5600,182 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
   }
 
   /* ------------------------------------------------------------------------
-     Cursor particle trail
+     Pointer ink trail
+     Port of the desktop default "水墨拖尾" on yingzhou1110.top
+     (React Bits SleekLineCursor): twelve hair-thin spring chains chase the
+     pointer, overlap into ink threads, and fade away after the pointer rests.
      ------------------------------------------------------------------------ */
 
-  function initCursorParticles() {
-    const layer = $("#cursor-particles");
-    const aura = $(".cursor-aura");
-    const canvas = $("#cursor-orbit");
+  function initInkCursor() {
+    const canvas = $("#ink-trail");
     const ctx = canvas ? canvas.getContext("2d", { alpha: true }) : null;
+    const finePointer = window.matchMedia("(pointer: fine)");
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (!layer || !aura || !ctx || motionQuery.matches || typeof window.PointerEvent !== "function") return;
+    if (!ctx || !finePointer.matches || motionQuery.matches) return;
 
-    // 光带按「年龄」逐段衰减：新画出的最亮，越早的弧线越淡。这样快速绕圈时
-    // 旧轨迹会从尾部开始慢慢暗下去，而不是整片和新轨迹一样亮再突然消失。
-    const LIFE = 2200;
-    const RISE = 160;
-    const CHUNK_MS = 90;
-    const HEAD_TAPER = 96;
-    const strands = [
-      { offset: -1, color: [126, 121, 255], light: [88, 82, 196], alpha: .34, width: .8 },
-      { offset: -.66, color: [89, 148, 255], light: [42, 108, 204], alpha: .48, width: .9 },
-      { offset: -.33, color: [92, 228, 255], light: [20, 133, 158], alpha: .62, width: 1 },
-      { offset: 0, color: [234, 253, 255], light: [19, 88, 112], alpha: .94, width: 1.3 },
-      { offset: .33, color: [131, 182, 255], light: [48, 105, 182], alpha: .62, width: 1 },
-      { offset: .66, color: [139, 240, 255], light: [26, 132, 160], alpha: .48, width: .9 },
-      { offset: 1, color: [196, 138, 255], light: [125, 78, 190], alpha: .34, width: .8 }
-    ];
-    const points = [];
-    let width = 0;
-    let height = 0;
-    let dpr = 1;
+    const IDLE_MS = 900;
+    const FRAME_MS = 1000 / 60;
+    const TRAIL_COUNT = 12;
+    const NODE_COUNT = 36;
+    const DPR = Math.min(
+      window.devicePixelRatio || 1,
+      1.5,
+      Math.sqrt(3000000 / Math.max(1, window.innerWidth * window.innerHeight))
+    );
+    const target = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    let chains = [];
+    let running = false;
     let rafId = 0;
-    let gestureStartedAt = 0;
-    let detached = true;
+    let lastMove = 0;
+    let lastFrame = -1e9;
+    let ink = "rgba(125, 174, 186, .55)";
 
-    const rgba = (color, alpha) => `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
-    const ease = (value) => {
-      const t = Math.max(0, Math.min(1, value));
-      return t * t * (3 - 2 * t);
-    };
-
-    const resizeCanvas = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-
-    const showAura = (point) => {
-      aura.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate(-50%, -50%)`;
-      aura.classList.add("is-visible");
-    };
-
-    const hideAura = () => {
-      aura.classList.remove("is-visible");
-    };
-
-    const buildPath = (q, from = 0, to = q.length - 1) => {
-      ctx.beginPath();
-      ctx.moveTo(q[from].x, q[from].y);
-      if (to - from === 1) {
-        ctx.lineTo(q[to].x, q[to].y);
-        return;
+    const inkRgba = (value, alpha) => {
+      const raw = String(value || "").trim();
+      const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(raw);
+      if (hex) {
+        const full = hex[1].length === 3 ? hex[1].replace(/./g, (part) => part + part) : hex[1];
+        const color = parseInt(full, 16);
+        return `rgba(${color >> 16 & 255}, ${color >> 8 & 255}, ${color & 255}, ${alpha})`;
       }
-      for (let i = from + 1; i < to; i += 1) {
-        const midX = (q[i].x + q[i + 1].x) / 2;
-        const midY = (q[i].y + q[i + 1].y) / 2;
-        ctx.quadraticCurveTo(q[i].x, q[i].y, midX, midY);
+      const rgb = /^rgba?\(([^)]+)\)$/i.exec(raw);
+      if (rgb) {
+        const [r, g, b] = rgb[1].split(",").slice(0, 3).map(parseFloat);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
       }
-      const end = q[to];
-      ctx.lineTo(end.x, end.y);
+      return `rgba(125, 174, 186, ${alpha})`;
     };
 
-    const drawSpark = (point, now) => {
-      const remaining = LIFE - (now - point.t);
-      if (remaining <= 0) return;
-      const fade = ease((now - gestureStartedAt) / RISE) * ease(remaining / LIFE);
-      if (fade <= .002) return;
-      const radius = Math.max(7, Math.min(15, width * .008));
+    const refreshInk = () => {
+      ink = inkRgba(getComputedStyle(document.documentElement).getPropertyValue("--mist"), .55);
+    };
+    refreshInk();
+    const themeObserver = new MutationObserver(refreshInk);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+    const resize = () => {
+      const w = document.documentElement.clientWidth;
+      const h = document.documentElement.clientHeight;
+      canvas.width = Math.round(w * DPR);
+      canvas.height = Math.round(h * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    };
+
+    const clear = () => {
       ctx.save();
-      ctx.globalAlpha = fade;
-      const glow = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, radius);
-      glow.addColorStop(0, rgba([235, 252, 255], .95));
-      glow.addColorStop(.18, rgba([129, 226, 255], .65));
-      glow.addColorStop(.55, rgba([135, 125, 255], .22));
-      glow.addColorStop(1, rgba([135, 125, 255], 0));
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.restore();
     };
 
-    const drawTrail = (now) => {
-      const n = points.length;
-      if (n === 1) {
-        drawSpark(points[0], now);
-        return;
-      }
-      if (n < 2) return;
+    const createChain = (tier) => ({
+      spring: tier + .1 * Math.random() - .02,
+      friction: .5 + .01 * Math.random() - .002,
+      nodes: Array.from({ length: NODE_COUNT }, () => ({ x: target.x, y: target.y, vx: 0, vy: 0 }))
+    });
 
-      const rise = ease((now - gestureStartedAt) / RISE);
-      if (rise <= .002) return;
-
-      const samples = new Array(n);
-      let distanceFromHead = 0;
-      for (let i = n - 1; i >= 0; i -= 1) {
-        const point = points[i];
-        const prev = points[Math.max(0, i - 1)];
-        const next = points[Math.min(n - 1, i + 1)];
-        if (i < n - 1) {
-          const newer = points[i + 1];
-          distanceFromHead += Math.hypot(newer.x - point.x, newer.y - point.y);
-        }
-        let tx = next.x - prev.x;
-        let ty = next.y - prev.y;
-        const length = Math.hypot(tx, ty) || 1;
-        tx /= length;
-        ty /= length;
-        samples[i] = {
-          x: point.x,
-          y: point.y,
-          tx,
-          ty,
-          // 扇面只按离笔头的弧长张开，不随数组里还剩多少点变化：
-          // 指针停下、旧点逐个过期时，七根线的几何形状不会抖动或回缩。
-          fan: Math.sin(Math.min(1, distanceFromHead / HEAD_TAPER) * Math.PI / 2),
-          fade: ease(1 - (now - point.t) / LIFE)
-        };
-      }
-
-      // 按手势开始后的绝对时间分桶，每段内部透明度沿自身方向连续过渡；
-      // 相邻段在同一个采样点以相同透明度相接。分桶边界不随新点/过期点移动，
-      // 亮度只取决于这一小段有多旧，与它绕了多远、头尾相隔多远无关。
-      let firstVisible = 0;
-      while (firstVisible < n - 1 && samples[firstVisible].fade <= .012) firstVisible += 1;
-      if (firstVisible >= n - 1) {
-        drawSpark(points[n - 1], now);
-        return;
-      }
-      const chunks = [];
-      let chunkStart = firstVisible;
-      while (chunkStart < n - 1) {
-        const bucket = Math.floor((points[chunkStart].t - gestureStartedAt) / CHUNK_MS);
-        let last = chunkStart;
-        while (last + 1 < n && Math.floor((points[last + 1].t - gestureStartedAt) / CHUNK_MS) === bucket) last += 1;
-        const chunkEnd = Math.min(n - 1, last + 1);
-        chunks.push([chunkStart, chunkEnd]);
-        chunkStart = chunkEnd;
-      }
-
-      const spread = Math.max(12, Math.min(22, width * .015));
-      const isLight = document.documentElement.dataset.theme === "light";
-      ctx.save();
-      // 同一段小弧分两次绘制会叠加出亮点，所以各小段用平口首尾相接；
-      // 笔头另外补一圈柔光，让最前端仍是圆润的。
-      ctx.lineCap = "butt";
-      ctx.lineJoin = "round";
-      ctx.globalCompositeOperation = isLight ? "source-over" : "lighter";
-      drawSpark(points[n - 1], now);
-
-      for (const strand of strands) {
-        const color = isLight ? strand.light : strand.color;
-        const q = samples.map((sample) => {
-          const offset = sample.fan * spread * (.58 + strand.offset * .42);
-          return { x: sample.x - sample.ty * offset, y: sample.y + sample.tx * offset };
-        });
-        for (const [start, end] of chunks) {
-          if (end <= start) continue;
-          const a = q[start];
-          const b = q[end];
-          let stroke = rgba(color, samples[end].fade);
-          if (Math.hypot(b.x - a.x, b.y - a.y) > 1) {
-            stroke = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-            stroke.addColorStop(0, rgba(color, samples[start].fade));
-            stroke.addColorStop(1, rgba(color, samples[end].fade));
-          }
-          buildPath(q, start, end);
-          ctx.globalAlpha = rise * strand.alpha * .16;
-          ctx.strokeStyle = stroke;
-          ctx.lineWidth = Math.max(3, strand.width * 5.5);
-          ctx.stroke();
-          ctx.globalAlpha = rise * strand.alpha;
-          ctx.lineWidth = strand.width;
-          ctx.stroke();
-        }
-      }
-      ctx.restore();
+    const createChains = () => {
+      chains = Array.from({ length: TRAIL_COUNT }, (_, index) => (
+        createChain(.4 + index / TRAIL_COUNT * .025)
+      ));
     };
 
-    const render = (now) => {
-      rafId = 0;
-      ctx.clearRect(0, 0, width, height);
-      while (points.length && now - points[0].t > LIFE) points.shift();
-      if (!points.length) {
-        detached = true;
+    const updateChain = (chain) => {
+      const nodes = chain.nodes;
+      let tension = chain.spring;
+      let node = nodes[0];
+      node.vx += (target.x - node.x) * tension;
+      node.vy += (target.y - node.y) * tension;
+      for (let i = 0; i < nodes.length; i += 1) {
+        node = nodes[i];
+        if (i > 0) {
+          const anchor = nodes[i - 1];
+          node.vx += (anchor.x - node.x) * tension;
+          node.vy += (anchor.y - node.y) * tension;
+          node.vx += anchor.vx * .25;
+          node.vy += anchor.vy * .25;
+        }
+        node.vx *= chain.friction;
+        node.vy *= chain.friction;
+        node.x += node.vx;
+        node.y += node.vy;
+        tension *= .98;
+      }
+    };
+
+    const drawChain = (chain) => {
+      const nodes = chain.nodes;
+      ctx.beginPath();
+      ctx.moveTo(nodes[0].x, nodes[0].y);
+      for (let i = 1; i < nodes.length - 2; i += 1) {
+        const next = nodes[i + 1];
+        ctx.quadraticCurveTo(nodes[i].x, nodes[i].y, (nodes[i].x + next.x) * .5, (nodes[i].y + next.y) * .5);
+      }
+      const tailControl = nodes[nodes.length - 2];
+      const tail = nodes[nodes.length - 1];
+      ctx.quadraticCurveTo(tailControl.x, tailControl.y, tail.x, tail.y);
+      ctx.stroke();
+    };
+
+    const stop = () => {
+      running = false;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      clear();
+    };
+
+    const render = (now = performance.now()) => {
+      if (!running) return;
+      if (now - lastMove > IDLE_MS || document.hidden) {
+        stop();
         return;
       }
-      drawTrail(now);
+      if (now - lastFrame < FRAME_MS - 1) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
+      lastFrame = now;
+      clear();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.5;
+      for (const chain of chains) {
+        updateChain(chain);
+        drawChain(chain);
+      }
       rafId = requestAnimationFrame(render);
     };
 
-    const recordPoint = (x, y) => {
-      const now = performance.now();
-      if (detached) {
-        points.length = 0;
-        gestureStartedAt = now;
-        detached = false;
+    const start = () => {
+      if (!running) {
+        running = true;
+        rafId = requestAnimationFrame(render);
       }
-      const last = points[points.length - 1];
-      if (last && now - last.t < 12) {
-        last.x = x;
-        last.y = y;
-      } else {
-        points.push({ x, y, t: now });
-        if (points.length > 240) points.shift();
-      }
-      if (!rafId) rafId = requestAnimationFrame(render);
     };
 
     const onMove = (event) => {
-      if (motionQuery.matches || event.pointerType === "touch") return;
-      const point = { x: event.clientX, y: event.clientY };
-      showAura(point);
-      recordPoint(point.x, point.y);
+      if (motionQuery.matches || document.hidden) return;
+      lastMove = performance.now();
+      target.x = event.clientX;
+      target.y = event.clientY;
+      if (!chains.length) createChains();
+      start();
     };
 
-    const endPointer = () => {
-      hideAura();
-      detached = true;
-    };
-
-    resizeCanvas();
-    window.addEventListener("resize", resizeCanvas, { passive: true });
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("blur", endPointer);
-    window.addEventListener("pointercancel", endPointer);
-    window.addEventListener("pointerout", (event) => {
-      if (event.relatedTarget) return;
-      const outside = event.clientX <= 0 || event.clientY <= 0
-        || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight;
-      if (outside) endPointer();
+    resize();
+    window.addEventListener("resize", resize, { passive: true });
+    document.addEventListener("mousemove", onMove, { passive: true });
+    window.addEventListener("blur", stop);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stop();
     });
+    if (typeof motionQuery.addEventListener === "function") {
+      motionQuery.addEventListener("change", (event) => {
+        if (event.matches) stop();
+      });
+    }
   }
 
 
@@ -5880,7 +5794,7 @@ html[data-theme] .receipt-row strong.receipt-id { color: var(--m-bg-2); backgrou
   initMembers();
   initJoin();
   initYear();
-  initCursorParticles();
+  initInkCursor();
 })();
 
   </script>
